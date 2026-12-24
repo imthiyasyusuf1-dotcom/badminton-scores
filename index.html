@@ -42,6 +42,7 @@ tr.top td:first-child{color:var(--acc);font-weight:600}
 .awards .card{margin:0}
 .awards small{color:var(--sec);display:block}
 .awards b{font-size:17px}
+.trend{padding:6px 0;border-bottom:1px solid var(--line)}.trend:last-child{border:0}
 .game{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .game div{min-width:0;font-size:14px}
 .game strong{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -91,6 +92,31 @@ function board(games){
   <div class="card"><table><tr><th>Player</th><th>Played</th><th>Won</th><th>Lost</th><th>Pts won</th><th>Pts lost</th><th>+/&minus;</th></tr>${
   s.map((p,i)=>`<tr class="${i?'':'top'}"><td>${i+1}. ${esc(p.n)}</td><td>${p.p}</td><td>${p.w}</td><td>${p.l}</td><td>${p.f}</td><td>${p.a}</td><td>${p.f>p.a?'+':''}${p.f-p.a}</td></tr>`).join('')}</table></div>`;
 }
+function trends(games){
+  const vs={},duo={},run={};
+  const add=(m,k,won)=>{const r=m[k]||(m[k]=[0,0]);r[won?0:1]++};
+  games.forEach(g=>{const win=g.score[0]>g.score[1]?0:1;
+    g.teams.forEach((team,t)=>{
+      add(duo,[...team].sort().join('|'),t===win);
+      team.forEach(n=>run[n]=t===win?Math.max(run[n]||0,0)+1:Math.min(run[n]||0,0)-1);
+    });
+    g.teams[win].forEach(a=>g.teams[1-win].forEach(b=>{const k=[a,b].sort();add(vs,k.join('|'),a===k[0])}));
+  });
+  const out=[],of=(w,n)=>w===n?`all ${n}`:`${w} of ${n}`;
+  Object.entries(vs).forEach(([k,[x,y]])=>{
+    let [a,b]=k.split('|');if(y>x){[a,b]=[b,a];[x,y]=[y,x]}
+    const n=x+y;if(n<2||x/n<.7)return;
+    out.push([x/n,n,`<b>${esc(a)}</b> ${y?'usually':'always'} beats <b>${esc(b)}</b> (${of(x,n)})`]);
+  });
+  Object.entries(duo).forEach(([k,[w,l]])=>{
+    const n=w+l;if(n<2)return;const names=k.split('|').map(esc).join(' and ');
+    if(w/n>=.7)out.push([w/n,n,`<b>${names}</b> are a strong pair (won ${of(w,n)})`]);
+    else if(l/n>=.7)out.push([l/n,n,`<b>${names}</b> struggle together (lost ${of(l,n)})`]);
+  });
+  Object.entries(run).forEach(([n,r])=>{if(Math.abs(r)>=3)out.push([1,Math.abs(r),`<b>${esc(n)}</b> has ${r>0?'won':'lost'} the last ${Math.abs(r)}`])});
+  out.sort((a,b)=>b[1]-a[1]||b[0]-a[0]);
+  return '<h2>Trends</h2>'+(out.length?`<div class="card">${out.slice(0,10).map(o=>`<div class="trend">${o[2]}</div>`).join('')}</div>`:'<div class="card hint">Nothing yet, they show up after a few games</div>');
+}
 function gameRow(g,i){
   const win=g.score[0]>g.score[1]?0:1;
   const names=t=>g.teams[t].map(esc).join(' and ');
@@ -104,17 +130,17 @@ function play(){
   <div class="teams">${[0,1].map(t=>`<div class="team ${t?'b':'a'}"><b>${team(t)}</b><input inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="0" aria-label="Team ${t+1} score" data-score="${t}" value="${score[t]}"></div>`).join('')}</div>
   <p class="err" role="alert">${err}</p>
   <button class="main" id="add">Add game</button>
-  ${db.games.length?`<h2>This session${db.games[0].t?`, ${day(db.games[0].t)} from ${clock(db.games[0].t)}`:''}</h2>${board(db.games)}<h2>Games (${db.games.length})</h2>${db.games.map((g,i)=>gameRow(g,i)).reverse().join('')}
+  ${db.games.length?`<h2>This session${db.games[0].t?`, ${day(db.games[0].t)} from ${clock(db.games[0].t)}`:''}</h2>${board(db.games)}${trends(db.games)}<h2>Games (${db.games.length})</h2>${db.games.map((g,i)=>gameRow(g,i)).reverse().join('')}
   <button class="main" id="end" style="margin-top:8px">Save session</button>`:''}
   <h2>Someone new?</h2><div class="row2"><input id="newp" maxlength="14" placeholder="Name"><button id="addp">Add</button></div>`;
 }
 function history(){
   if(!db.sessions.length)return '<h1>Past sessions</h1><div class="card hint">Nothing saved yet. Hit Save session when you finish playing</div>';
-  return '<h1>Past sessions</h1>'+db.sessions.map((s,i)=>{const top=stats(s.games)[0];return `<details class="card" data-id="${s.id}" ${open.has(String(s.id))?'open':''}><summary><span>${when(s)}</span><span class="l">${s.games.length} ${s.games.length===1?'game':'games'}, ${esc(top.n)} top</span></summary>${board(s.games)}${s.games.map(g=>gameRow(g)).join('')}<button class="link" data-delsession="${i}">Delete session</button></details>`}).reverse().join('');
+  return '<h1>Past sessions</h1>'+db.sessions.map((s,i)=>{const top=stats(s.games)[0];return `<details class="card" data-id="${s.id}" ${open.has(String(s.id))?'open':''}><summary><span>${when(s)}</span><span class="l">${s.games.length} ${s.games.length===1?'game':'games'}, ${esc(top.n)} top</span></summary>${board(s.games)}${trends(s.games)}${s.games.map(g=>gameRow(g)).join('')}<button class="link" data-delsession="${i}">Delete session</button></details>`}).reverse().join('');
 }
 function all(){
   const g=db.sessions.flatMap(s=>s.games).concat(db.games);
-  return `<h1>All time</h1><p class="hint">Every saved session plus today's games</p>${board(g)}`;
+  return `<h1>All time</h1><p class="hint">Every saved session plus today's games</p>${board(g)}${trends(g)}`;
 }
 function render(){
   document.getElementById('app').innerHTML=tab==='play'?play():tab==='past'?history():all();
