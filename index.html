@@ -46,7 +46,7 @@ tr.top td:first-child{color:var(--acc);font-weight:600}
 .game div{min-width:0;font-size:14px}
 .game strong{font-variant-numeric:tabular-nums;white-space:nowrap}
 .w{font-weight:600}.l{color:var(--sec)}
-details summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+details summary{cursor:pointer;flex-wrap:wrap;display:flex;justify-content:space-between;gap:8px}
 details[open] summary{margin-bottom:10px}
 nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;gap:6px;justify-content:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 nav button{flex:1;max-width:170px;border:0;background:none;color:var(--sec)}
@@ -70,6 +70,9 @@ db.games.concat(db.sessions.flatMap(s=>s.games)).forEach(g=>g.teams=g.teams.map(
 let tab='play',pick=[[],[]],score=['',''],err='',open=new Set();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+const clock=t=>new Date(t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+// date plus first game to save time (older games have no timestamp)
+const when=s=>{const a=s.games[0].t;return `${day(a||s.id)}, ${a&&clock(a)!==clock(s.id)?clock(a)+' to ':''}${clock(s.id)}`};
 
 function stats(games){
   const s={};
@@ -101,13 +104,13 @@ function play(){
   <div class="teams">${[0,1].map(t=>`<div class="team ${t?'b':'a'}"><b>${team(t)}</b><input inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="0" aria-label="Team ${t+1} score" data-score="${t}" value="${score[t]}"></div>`).join('')}</div>
   <p class="err" role="alert">${err}</p>
   <button class="main" id="add">Add game</button>
-  ${db.games.length?`<h2>This session</h2>${board(db.games)}<h2>Games (${db.games.length})</h2>${db.games.map((g,i)=>gameRow(g,i)).reverse().join('')}
+  ${db.games.length?`<h2>This session${db.games[0].t?`, ${day(db.games[0].t)} from ${clock(db.games[0].t)}`:''}</h2>${board(db.games)}<h2>Games (${db.games.length})</h2>${db.games.map((g,i)=>gameRow(g,i)).reverse().join('')}
   <button class="main" id="end" style="margin-top:8px">Save session</button>`:''}
   <h2>Someone new?</h2><div class="row2"><input id="newp" maxlength="14" placeholder="Name"><button id="addp">Add</button></div>`;
 }
 function history(){
   if(!db.sessions.length)return '<h1>Past sessions</h1><div class="card hint">Nothing saved yet. Hit Save session when you finish playing</div>';
-  return '<h1>Past sessions</h1>'+db.sessions.map((s,i)=>{const top=stats(s.games)[0];return `<details class="card" data-id="${s.id}" ${open.has(String(s.id))?'open':''}><summary><span>${day(s.id)}</span><span class="l">${s.games.length} ${s.games.length===1?'game':'games'}, ${esc(top.n)} top</span></summary>${board(s.games)}${s.games.map(g=>gameRow(g)).join('')}<button class="link" data-delsession="${i}">Delete session</button></details>`}).reverse().join('');
+  return '<h1>Past sessions</h1>'+db.sessions.map((s,i)=>{const top=stats(s.games)[0];return `<details class="card" data-id="${s.id}" ${open.has(String(s.id))?'open':''}><summary><span>${when(s)}</span><span class="l">${s.games.length} ${s.games.length===1?'game':'games'}, ${esc(top.n)} top</span></summary>${board(s.games)}${s.games.map(g=>gameRow(g)).join('')}<button class="link" data-delsession="${i}">Delete session</button></details>`}).reverse().join('');
 }
 function all(){
   const g=db.sessions.flatMap(s=>s.games).concat(db.games);
@@ -122,7 +125,7 @@ function addGame(){
   if(pick[0].length!==2||pick[1].length!==2)err='Pick two players for each team';
   else if(score[0]===''||score[1]==='')err='Put both scores in';
   else if(a===b)err="It can't be a draw";
-  else{db.games.push({teams:[pick[0].slice(),pick[1].slice()],score:[a,b]});save();pick=[[],[]];score=['',''];err=''}
+  else{db.games.push({teams:[pick[0].slice(),pick[1].slice()],score:[a,b],t:Date.now()});save();pick=[[],[]];score=['',''];err=''}
   render();
 }
 document.addEventListener('input',e=>{const t=e.target.dataset.score;if(t!=null){e.target.value=e.target.value.replace(/\D/g,'').slice(0,2);score[t]=e.target.value}});
