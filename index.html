@@ -58,11 +58,15 @@ nav button.on{background:var(--step);color:var(--txt);font-weight:600}
 <nav id="nav"></nav>
 <script>
 const KEY='badminton-scores-v1';
-const START=['Mark','Matty','Marcus','Sid','Wilf','Yusuf'];
+const START=['Marc','Matty','Sid','Wilf','Yusuf'];
 let db;
 try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!db||!db.players)db={players:START.slice(),games:[],sessions:[]};
 const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+// Mark and Marcus were the same person: Marc
+const fix=n=>n==='Mark'||n==='Marcus'?'Marc':n;
+db.players=[...new Set(db.players.map(fix))];
+db.games.concat(db.sessions.flatMap(s=>s.games)).forEach(g=>g.teams=g.teams.map(t=>t.map(fix)));
 let tab='play',pick=[[],[]],score=['',''],err='',open=new Set();
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const day=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
