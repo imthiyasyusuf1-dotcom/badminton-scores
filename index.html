@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121413">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Badminton">
+<title>Badminton scores</title>
+<style>
+:root{--bg:#121413;--card:#1a1c1b;--step:#232624;--line:#2e312f;--txt:#edeeea;--sec:#a3a6a1;--acc:#c8f04f;--red:#ec8a84}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:max(16px,env(safe-area-inset-top)) 14px 90px}
+main{max-width:520px;margin:0 auto}
+h1{font-size:22px;margin:4px 2px 14px}
+h2{font-size:15px;color:var(--sec);font-weight:600;margin:24px 2px 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:8px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--step);border-radius:12px;min-height:44px;padding:8px 14px}
+button:disabled{opacity:.4}
+.main{background:var(--acc);border-color:var(--acc);color:#121413;font-weight:600;width:100%;min-height:50px}
+.link{background:none;border:0;color:var(--red);padding:6px 4px;min-height:36px;font-size:14px}
+.chips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.chips button.a{background:var(--acc);border-color:var(--acc);color:#121413;font-weight:600}
+.chips button.b{background:#8ecbff;border-color:#8ecbff;color:#121413;font-weight:600}
+.teams{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.team{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;min-width:0}
+.team b{display:block;font-size:14px;min-height:40px}
+.team.a b{color:var(--acc)}.team.b b{color:#8ecbff}
+input{background:var(--step);border:1px solid var(--line);border-radius:10px;width:100%;text-align:center;min-height:52px}
+.team input{font-size:28px}
+.row2{display:flex;gap:8px}.row2 input{text-align:left;padding:0 12px;min-height:44px}
+.hint{color:var(--sec);font-size:14px;margin:0 2px 10px}
+.err{color:var(--red);font-size:14px;margin:0 0 8px;min-height:20px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px}
+th,td{text-align:right;padding:9px 3px;border-bottom:1px solid var(--line)}
+th{color:var(--sec);font-weight:500;font-size:12px}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+tr.top td:first-child{color:var(--acc);font-weight:600}
+.awards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+.awards .card{margin:0}
+.awards small{color:var(--sec);display:block}
+.awards b{font-size:17px}
+.game{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.game div{min-width:0;font-size:14px}
+.game strong{font-variant-numeric:tabular-nums;white-space:nowrap}
+.w{font-weight:600}.l{color:var(--sec)}
+details summary{cursor:pointer;display:flex;justify-content:space-between;gap:8px}
+details[open] summary{margin-bottom:10px}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;gap:6px;justify-content:center;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+nav button{flex:1;max-width:170px;border:0;background:none;color:var(--sec)}
+nav button.on{background:var(--step);color:var(--txt);font-weight:600}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<nav id="nav"></nav>
+<script>
+const KEY='badminton-scores-v1';
+const START=['Mark','Matty','Marcus','Sid','Wilf','Yusuf'];
+let db;
+try{db=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!db||!db.players)db={players:START.slice(),games:[],sessions:[]};
+const save=()=>localStorage.setItem(KEY,JSON.stringify(db));
+let tab='play',pick=[[],[]],score=['',''],err='',open=new Set();
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const day=t=>new Date(t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
+
+function stats(games){
+  const s={};
+  games.forEach(g=>[0,1].forEach(t=>g.teams[t].forEach(n=>{
+    const p=s[n]||(s[n]={n,p:0,w:0,l:0,f:0,a:0});
+    p.p++;p.f+=g.score[t];p.a+=g.score[1-t];
+    g.score[t]>g.score[1-t]?p.w++:p.l++;
+  })));
+  return Object.values(s).sort((x,y)=>y.w-x.w||x.l-y.l||(y.f-y.a)-(x.f-x.a)||y.f-x.f||x.n.localeCompare(y.n));
+}
+function board(games){
+  if(!games.length)return '<div class="card hint">No games yet</div>';
+  const s=stats(games);
+  const best=(label,k)=>{const m=Math.max(...s.map(p=>p[k]));const names=m?s.filter(p=>p[k]===m).map(p=>esc(p.n)).join(', '):'Nobody';return `<div class="card"><small>${label}</small><b>${names}</b><small>${m}</small></div>`};
+  return `<div class="awards">${best('Most games won','w')}${best('Most games lost','l')}${best('Most points won','f')}${best('Most points lost','a')}</div>
+  <div class="card"><table><tr><th>Player</th><th>Played</th><th>Won</th><th>Lost</th><th>Pts won</th><th>Pts lost</th><th>+/&minus;</th></tr>${
+  s.map((p,i)=>`<tr class="${i?'':'top'}"><td>${i+1}. ${esc(p.n)}</td><td>${p.p}</td><td>${p.w}</td><td>${p.l}</td><td>${p.f}</td><td>${p.a}</td><td>${p.f>p.a?'+':''}${p.f-p.a}</td></tr>`).join('')}</table></div>`;
+}
+function gameRow(g,i){
+  const win=g.score[0]>g.score[1]?0:1;
+  const names=t=>g.teams[t].map(esc).join(' and ');
+  return `<div class="card game"><div><span class="w">${names(win)}</span><br><span class="l">${names(1-win)}</span></div><strong>${g.score[win]} : ${g.score[1-win]}</strong>${i==null?'':`<button class="link" data-del="${i}">Delete</button>`}</div>`;
+}
+function play(){
+  const team=t=>pick[t].map(esc).join(' and ')||'Pick two';
+  return `<h1>Badminton scores</h1>
+  <p class="hint">Tap your pair, then the other pair</p>
+  <div class="chips">${db.players.map(n=>{const c=pick[0].includes(n)?'a':pick[1].includes(n)?'b':'';return `<button class="${c}" data-pick="${esc(n)}" aria-pressed="${!!c}">${esc(n)}</button>`}).join('')}</div>
+  <div class="teams">${[0,1].map(t=>`<div class="team ${t?'b':'a'}"><b>${team(t)}</b><input inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="0" aria-label="Team ${t+1} score" data-score="${t}" value="${score[t]}"></div>`).join('')}</div>
+  <p class="err" role="alert">${err}</p>
+  <button class="main" id="add">Add game</button>
+  ${db.games.length?`<h2>This session</h2>${board(db.games)}<h2>Games (${db.games.length})</h2>${db.games.map((g,i)=>gameRow(g,i)).reverse().join('')}
+  <button class="main" id="end" style="margin-top:8px">Save session</button>`:''}
+  <h2>Someone new?</h2><div class="row2"><input id="newp" maxlength="14" placeholder="Name"><button id="addp">Add</button></div>`;
+}
+function history(){
+  if(!db.sessions.length)return '<h1>Past sessions</h1><div class="card hint">Nothing saved yet. Hit Save session when you finish playing</div>';
+  return '<h1>Past sessions</h1>'+db.sessions.map((s,i)=>{const top=stats(s.games)[0];return `<details class="card" data-id="${s.id}" ${open.has(String(s.id))?'open':''}><summary><span>${day(s.id)}</span><span class="l">${s.games.length} ${s.games.length===1?'game':'games'}, ${esc(top.n)} top</span></summary>${board(s.games)}${s.games.map(g=>gameRow(g)).join('')}<button class="link" data-delsession="${i}">Delete session</button></details>`}).reverse().join('');
+}
+function all(){
+  const g=db.sessions.flatMap(s=>s.games).concat(db.games);
+  return `<h1>All time</h1><p class="hint">Every saved session plus today's games</p>${board(g)}`;
+}
+function render(){
+  document.getElementById('app').innerHTML=tab==='play'?play():tab==='past'?history():all();
+  document.getElementById('nav').innerHTML=[['play','Today'],['past','Sessions'],['all','All time']].map(([k,l])=>`<button data-tab="${k}" class="${tab===k?'on':''}">${l}</button>`).join('');
+}
+function addGame(){
+  const a=Number(score[0]),b=Number(score[1]);
+  if(pick[0].length!==2||pick[1].length!==2)err='Pick two players for each team';
+  else if(score[0]===''||score[1]==='')err='Put both scores in';
+  else if(a===b)err="It can't be a draw";
+  else{db.games.push({teams:[pick[0].slice(),pick[1].slice()],score:[a,b]});save();pick=[[],[]];score=['',''];err=''}
+  render();
+}
+document.addEventListener('input',e=>{const t=e.target.dataset.score;if(t!=null){e.target.value=e.target.value.replace(/\D/g,'').slice(0,2);score[t]=e.target.value}});
+document.addEventListener('toggle',e=>{const id=e.target.dataset.id;if(id)e.target.open?open.add(id):open.delete(id)},true);
+document.addEventListener('keydown',e=>{if(e.key==='Enter'){if(e.target.id==='newp')document.getElementById('addp').click();else if(e.target.dataset.score!=null)addGame()}});
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const d=b.dataset;
+  if(d.tab){tab=d.tab;err='';render();scrollTo(0,0)}
+  else if(d.pick!=null){
+    const n=d.pick,t=pick.findIndex(x=>x.includes(n));
+    if(t>-1)pick[t]=pick[t].filter(x=>x!==n);
+    else if(pick[0].length<2)pick[0].push(n);
+    else if(pick[1].length<2)pick[1].push(n);
+    err='';render();
+  }
+  else if(b.id==='add')addGame();
+  else if(d.del!=null){if(confirm('Delete this game?')){db.games.splice(+d.del,1);save();render()}}
+  else if(d.delsession!=null){if(confirm('Delete this whole session?')){db.sessions.splice(+d.delsession,1);save();render()}}
+  else if(b.id==='end'){if(confirm('Save this session and start a new one?')){db.sessions.push({id:Date.now(),games:db.games});db.games=[];save();tab='past';render();scrollTo(0,0)}}
+  else if(b.id==='addp'){
+    const n=document.getElementById('newp').value.trim();
+    if(n&&!db.players.some(p=>p.toLowerCase()===n.toLowerCase())){db.players.push(n);save();render()}
+  }
+});
+render();
+</script>
+</body>
+</html>
